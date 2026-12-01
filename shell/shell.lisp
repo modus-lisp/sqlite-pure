@@ -8,7 +8,7 @@
 
 (defpackage #:sqlite-pure.shell
   (:use #:cl)
-  (:export #:main #:toplevel))
+  (:export #:main #:toplevel #:help))
 
 (in-package #:sqlite-pure.shell)
 
@@ -1777,11 +1777,33 @@ its phase prefix and context, as save_err_msg builds it)."
 ")
 
 (defun usage (argv0 detail)
+  "sqlite3's own -help: on stderr, exit code 1, word for word as shell.c has it."
   (err "Usage: ~a [OPTIONS] FILENAME [SQL]~%FILENAME is the name of an SQLite database. A new database is created~%if the file does not previously exist.~%" argv0)
   (if detail
       (err "OPTIONS include:~%~a" *options*)
       (err "Use the -help option for additional information~%"))
-  (sb-ext:exit :code 1 :abort t))
+  (ignore-errors (force-output *stderr*))
+  1)
+
+(defun help (stream)
+  "-h / --help: the modus-lisp usage, on STREAM (stdout), for exit code 0."
+  (format stream "usage: sqlp [OPTIONS] FILENAME [SQL]
+
+An sqlite3-compatible shell (3.40) on sqlite-pure, SQLite in pure Common Lisp.
+FILENAME is an SQLite database, created if it does not exist (default: an
+in-memory one).  SQL (statements or dot-commands) runs and the shell exits;
+without it, statements are read from stdin.  Options and output match sqlite3's,
+including -help, which prints sqlite3's text on stderr and exits 1.
+
+options:
+  -h, --help           this text
+~a
+environment:
+  SQLP_ARGV0           the program name in messages (bin/sqlp sets it)
+  SQLP_WHERETRACE      trace the query planner's choices
+  SQLP_NO_FLATTEN      turn off subquery flattening
+  LISP                 the Lisp bin/sqlp runs on (default: sbcl)
+" *options*))
 
 (defun finish (sh)
   (ignore-errors (flush sh))
@@ -1792,7 +1814,18 @@ its phase prefix and context, as save_err_msg builds it)."
 (defun isatty (fd) (= 1 (sb-unix:unix-isatty fd)))
 
 (defun main (argv)
-  "Run the shell on ARGV (program name first); returns the exit code."
+  "Run the shell on ARGV (program name first); returns the exit code.  -h or --help
+prints the usage on stdout and returns 0; everything else is sqlite3's, -help and an
+unknown option included (on stderr, 1).  A ^C returns 130."
+  (when (intersection (rest argv) '("-h" "--help") :test #'string=)
+    (help *standard-output*)
+    (return-from main 0))
+  (setf sqlite-pure::*where-trace* (sb-ext:posix-getenv "SQLP_WHERETRACE")
+        sqlite-pure::*flatten* (not (sb-ext:posix-getenv "SQLP_NO_FLATTEN")))
+  (handler-case (run-shell argv)
+    (sb-sys:interactive-interrupt () 130)))
+
+(defun run-shell (argv)
   (let* ((*stdout* (sb-sys:make-fd-stream 1 :output t :element-type '(unsigned-byte 8) :buffering :full))
          (*stderr* (sb-sys:make-fd-stream 2 :output t :element-type '(unsigned-byte 8) :buffering :full))
          (*stdin* (sb-sys:make-fd-stream 0 :input t :external-format '(:utf-8 :replacement #\?) :buffering :full))
@@ -1807,7 +1840,7 @@ its phase prefix and context, as save_err_msg builds it)."
                       (if (sh-filename sh) (progn (setf read-stdin nil) (push z cmds)) (setf (sh-filename sh) z)))
                      (t (let ((o (if (and (> (length z) 1) (char= (char z 1) #\-)) (subseq z 1) z)))
                           (cond ((member o '("-separator" "-nullvalue" "-newline" "-cmd") :test #'string=)
-                                 (unless args (err "~a: Error: missing argument to ~a~%" argv0 z) (sb-ext:exit :code 1 :abort t))
+                                 (unless args (err "~a: Error: missing argument to ~a~%" argv0 z) (finish sh) (return-from run-shell 1))
                                  (pop args))
                                 ((string= o "-init") (setf init-file (pop args)))
                                 ((string= o "-batch") (setf (sh-interactive sh) nil))
@@ -1824,11 +1857,11 @@ its phase prefix and context, as save_err_msg builds it)."
             (cond (stream
                    (when (sh-interactive sh) (err "-- Loading resources from ~a~%" rcfile))
                    (setf (sh-in sh) stream)
-                   (when (and (plusp (process-input sh)) (sh-bail sh)) (finish sh) (return-from main 1))
+                   (when (and (plusp (process-input sh)) (sh-bail sh)) (finish sh) (return-from run-shell 1))
                    (close stream)
                    (setf (sh-in sh) nil))
                   (init-file (err "cannot open: \"~a\"~%" init-file)
-                             (when (sh-bail sh) (return-from main 1)))))))
+                             (when (sh-bail sh) (return-from run-shell 1)))))))
       ;; pass 2: the rest of the options, in order
       (loop with args = (rest argv)
             while args
@@ -1861,37 +1894,37 @@ its phase prefix and context, as save_err_msg builds it)."
                              ((string= o "-eqp") (setf (sh-auto-eqp sh) t))
                              ((string= o "-bail"))
                              ((string= o "-version")
-                              (out sh (format nil "~a ~a~%" *version* *source-id*)) (finish sh) (return-from main 0))
+                              (out sh (format nil "~a ~a~%" *version* *source-id*)) (finish sh) (return-from run-shell 0))
                              ((string= o "-interactive") (setf (sh-interactive sh) t))
                              ((string= o "-batch") (setf (sh-interactive sh) nil))
                              ((member o '("-mmap" "-vfs" "-heap" "-maxsize" "-memtrace" "-sorterref") :test #'string=) (val))
                              ((member o '("-lookaside" "-pagecache" "-nonce" "-threadsafe") :test #'string=) (val) (val))
                              ((member o '("-stats" "-scanstats" "-safe" "-append" "-deserialize" "-backslash" "-multiplex" "-vfstrace")
                                       :test #'string=))
-                             ((string= o "-help") (usage argv0 t))
+                             ((string= o "-help") (finish sh) (return-from run-shell (usage argv0 t)))
                              ((string= o "-cmd")
                               (let ((c (val)))
                                 (when c
                                   (if (char= (char c 0) #\.)
                                       (let ((r (do-meta-command sh c)))
-                                        (when (and (/= r 0) (sh-bail sh)) (finish sh) (return-from main (if (= r 2) 0 r))))
+                                        (when (and (/= r 0) (sh-bail sh)) (finish sh) (return-from run-shell (if (= r 2) 0 r))))
                                       (let ((e (progn (open-db sh) (shell-exec sh c))))
                                         (when e
                                           (flush sh) (err "Error: ~a~%" e)
-                                          (when (sh-bail sh) (finish sh) (return-from main 1))))))))
+                                          (when (sh-bail sh) (finish sh) (return-from run-shell 1))))))))
                              (t (err "~a: Error: unknown option: ~a~%Use -help for a list of options.~%" argv0 z)
-                                (finish sh) (return-from main 1))))
+                                (finish sh) (return-from run-shell 1))))
                      (setf (sh-c-mode sh) (sh-mode sh))))))
       (cond
         ((not read-stdin)
          (dolist (c cmds)
            (if (char= (char c 0) #\.)
                (let ((r (do-meta-command sh c)))
-                 (when (/= r 0) (finish sh) (return-from main (if (= r 2) 0 r))))
+                 (when (/= r 0) (finish sh) (return-from run-shell (if (= r 2) 0 r))))
                (let ((e (progn (open-db sh) (shell-exec sh c))))
                  (when e
                    (flush sh) (err "Error: ~a~%" e)
-                   (finish sh) (return-from main 1))))))
+                   (finish sh) (return-from run-shell 1))))))
         ((sh-interactive sh)
          (out sh (format nil "SQLite version ~a ~a~%Enter \".help\" for usage hints.~%" *version*
                          (subseq *source-id* 0 (min 19 (length *source-id*)))))
@@ -1905,12 +1938,8 @@ its phase prefix and context, as save_err_msg builds it)."
 
 (defun toplevel ()
   "Entry point for a saved image or a script: arguments from the command line."
-  (setf sqlite-pure::*where-trace* (sb-ext:posix-getenv "SQLP_WHERETRACE")
-        sqlite-pure::*flatten* (not (sb-ext:posix-getenv "SQLP_NO_FLATTEN")))
   (let* ((argv sb-ext:*posix-argv*)
          (pos (position "--end-toplevel-options" argv :test #'string=))
          (name (or (sb-ext:posix-getenv "SQLP_ARGV0") (first argv) "sqlp"))
          (args (cons name (if pos (nthcdr (1+ pos) argv) (rest argv)))))
-    (sb-ext:exit :code (handler-case (main args)
-                         (sb-sys:interactive-interrupt () 130))
-                 :abort t)))
+    (sb-ext:exit :code (main args) :abort t)))

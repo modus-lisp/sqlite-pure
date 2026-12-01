@@ -164,7 +164,7 @@ c.close()" path n))
         (check "no -shm after the last close" (probe-file (format nil "~a-shm" path)) nil)
         (check "SQLite reads it" (sqlite-says path "select b from t order by a desc limit 1") "[('last',)]")
         ;; 4. a crash: another process commits twice, starts a third, dies
-        (sb-ext:run-program "sbcl" (list "--noinform" "--non-interactive"
+        (sb-ext:run-program (or (sb-ext:posix-getenv "LISP") "sbcl") (list "--noinform" "--non-interactive"
                                          "--eval" "(require :asdf)"
                                          "--eval" (format nil "(push #p\"~a\" asdf:*central-registry*)"
                                                           (namestring (asdf:system-source-directory "sqlite-pure")))

@@ -37,7 +37,7 @@ def oracle(db, stmts):
 def ours(db, stmts):
     qf, of = os.path.join(work, 'q.sql'), os.path.join(work, 'u.txt')
     open(qf, 'w').write(''.join(s + '\n' for s in stmts))
-    subprocess.run(['sbcl', '--noinform', '--non-interactive', '--no-userinit',
+    subprocess.run([os.environ.get('LISP', 'sbcl'), '--noinform', '--non-interactive', '--no-userinit',
                     '--eval', '(require :asdf)',
                     '--eval', '(push #p"%s/" asdf:*central-registry*)' % root,
                     '--eval', '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))',

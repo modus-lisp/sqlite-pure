@@ -19,7 +19,7 @@ for a in "$@"; do
   if [ -d "$a" ]; then find "$a" -name '*.test' | sort; else echo "$a"; fi
 done > "$list"
 run() {
-  sbcl --dynamic-space-size 4096 --noinform --no-userinit --non-interactive \
+  "${LISP:-sbcl}" --dynamic-space-size 4096 --noinform --no-userinit --non-interactive \
     --eval '(require :sb-md5)' --eval '(require :sb-posix)' --eval '(require :asdf)' \
     --eval "(push #p\"$here/\" asdf:*central-registry*)" \
     --eval '(let ((*error-output* (make-broadcast-stream))) (asdf:load-system "sqlite-pure/shell"))' \

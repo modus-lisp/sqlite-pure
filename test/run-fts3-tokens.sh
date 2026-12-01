@@ -4,7 +4,7 @@ set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 f=${TMPDIR:-/tmp}/sqlite-pure-fts3-tokens.sexp
 python3 "$here/test/fts3-tokens.py" ${1:-1} ${2:-400} "$f"
-sbcl --noinform --no-userinit --non-interactive \
+"${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
   --eval '(require :asdf)' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \
   --eval '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))' \

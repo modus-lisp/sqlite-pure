@@ -115,7 +115,7 @@ seeds = list(range(first, first + n))
 for seed in seeds:
     open(os.path.join(work, 's%d.sql' % seed), 'w').write('\n'.join(gen(seed)) + '\n')
 forms = ' '.join('(sqlite-pure.test::file-step-hashes "%s/s%d.sql" "%s/u%d.db" "%s/s%d.out")' % (work, s, work, s, work, s) for s in seeds)
-subprocess.run(['sbcl', '--noinform', '--non-interactive', '--no-userinit',
+subprocess.run([os.environ.get('LISP', 'sbcl'), '--noinform', '--non-interactive', '--no-userinit',
                 '--eval', '(require :asdf)',
                 '--eval', '(push #p"%s/" asdf:*central-registry*)' % root,
                 '--eval', '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))',

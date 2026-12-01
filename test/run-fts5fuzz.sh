@@ -11,7 +11,7 @@ while [ $seed -lt $((first + n)) ]; do
   seed=$((seed + 1))
 done
 python3 "$here/test/gen-expected.py" "$dir/*.test" "$dir/expected.sexp"
-sbcl --noinform --no-userinit --non-interactive \
+"${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
   --eval '(require :asdf)' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \
   --eval '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))' \

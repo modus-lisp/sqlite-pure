@@ -38,7 +38,7 @@ if [ ! -x "$tclsh" ] || [ "$here/test/tcl/testfixture.c" -nt "$tclsh" ]; then
 fi
 export SQLP_SHIM="$here/test/tcl/sqlite3.tcl"
 core=$("$here/test/tcl/build-server.sh")
-export SQLP_SERVER="sbcl --core $core --noinform --no-userinit --disable-debugger --dynamic-space-size 2048"
+export SQLP_SERVER="${LISP:-sbcl} --core $core --noinform --no-userinit --disable-debugger --dynamic-space-size 2048"
 [ $# -eq 0 ] && set -- "$src"/test/*.test
 export TCLSH="$tclsh" SECS="$secs" KEEP
 printf '%s\n' "$@" | xargs -P "$jobs" -n 1 "$here/test/tcl/runone.sh"

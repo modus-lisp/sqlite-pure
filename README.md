@@ -153,6 +153,7 @@ with `--skip`, `--schema`, `-v`), `.indexes`, `.mode`, `.nullvalue`, `.once`,
 `-init` are read as sqlite3 reads them.
 
 ```sh
+bin/sqlp --help                   # usage
 bin/build-sqlp.sh                 # once: saves bin/sqlp.core (starts in milliseconds)
 bin/sqlp demo.db                  # interactive
 bin/sqlp -box demo.db "SELECT * FROM person"
@@ -161,7 +162,11 @@ bin/build-sqlp.sh --executable    # a standalone bin/sqlp-bin
 ```
 
 Without the saved core, `bin/sqlp` loads the system through ASDF on each
-start.  Output is checked byte for byte against the real shell
+start.  `bin/sqlp` is a Lisp file that runs on `$LISP` (default `sbcl`); in a running
+image, `(sqlite-pure.shell:main '("sqlp" "-box" "demo.db" "SELECT 1"))` is the same
+command without a process.  `-h` and `--help` print a usage on stdout and exit 0;
+every other option, `-help` and a bad option included, answers exactly as sqlite3
+does (a bad option is exit 1, as there).  Output is checked byte for byte against the real shell
 (`test/run-shell.sh`).  What it does not have: `.load` (there are no C
 extensions), `.sha3sum`, `.recover`, `.archive`, `.expert`, `.trace`,
 `.stats`, `.lint` and the rest of the rarely-used commands; line editing
@@ -433,11 +438,20 @@ for a full scan with a filter, microsecond rowid and index lookups, and
 
 ## Testing
 
+```sh
+bin/test        # offline, about 10 seconds: no sqlite3, no Python
+```
+
+`bin/test` runs `(asdf:test-system "sqlite-pure")`: the differential suite, the Lisp
+API tests and `bin/sqlp`'s usage.  It is a Lisp file that runs on `$LISP`.  The other
+suites below need a real sqlite3 (most build it with `test/build-oracle.sh`) and often
+Python, and some run for hours, so they are run by hand.  They also run on `$LISP`.
+
 Everything is checked against real SQLite (Python's `sqlite3`, SQLite 3.40):
 
 | script | what |
 |---|---|
-| `test/run-tests.sh` (also `(asdf:test-system "sqlite-pure")`) | the Lisp API tests (`test/api.lisp`), and the **differential suite**: `test/cases/*.test` are SQL scripts; `test/gen-expected.py` records SQLite's rows or error for every statement; each is replayed here and compared, error messages included |
+| `bin/test` (`(asdf:test-system "sqlite-pure")`) | the Lisp API tests (`test/api.lisp`), and the **differential suite**: `test/cases/*.test` are SQL scripts; `test/gen-expected.py` records SQLite's rows or error for every statement; each is replayed here and compared, error messages included |
 | `test/run-qfuzz.sh FIRST N Q` | **query fuzzer**: random expressions, joins, subqueries, compounds, windows and CTEs over random mixed-type data, compared statement by statement |
 | `python3 test/planfuzz.py SQLITE3 bin/sqlp FIRST N [Q]` | **planner fuzzer**: random schemas (indexes, WITHOUT ROWID, INTEGER PRIMARY KEY), data and joins; `EXPLAIN QUERY PLAN` output and rows (in order) must match sqlite3. FROM-subqueries (with joins, `*`, `ORDER BY`/`LIMIT`, `DISTINCT`, aggregates, views), `OR` terms of many shapes, `RIGHT`/`FULL` joins (by `ON` or `USING`) and `LIKE`/`GLOB` terms (with `NOCASE` index columns and `PRAGMA case_sensitive_like`) are included; `PLANFUZZ_NO_SUBQ=1` / `PLANFUZZ_NO_OR=1` / `PLANFUZZ_NO_RIGHT=1` / `PLANFUZZ_NO_LIKE=1` leave them out |
 | `test/run-fuzz.sh FIRST N` | **file-format fuzzer**: random workloads (values up to 70 KB, index churn, `REPLACE`, rolled-back transactions, `WITHOUT ROWID`, `AUTOINCREMENT`) run by both engines into separate files; SQLite must pass `integrity_check` on the file written here, the contents must match, and this library must read SQLite's file identically |
@@ -451,7 +465,7 @@ Everything is checked against real SQLite (Python's `sqlite3`, SQLite 3.40):
 | `test/run-cl-sqlite-compat.sh` | the `sqlite-pure/cl-sqlite` drop-in against the real cl-sqlite over SQLite 3.40.1: a transcript of every API, bind type, name, error (class, code, message, report) and iterate driver must match; then cl-sqlite's own test suite runs here |
 | `test/run-fts5fuzz.sh` | random documents and random FTS5 queries (every operator, column filters, NEAR, prefixes, detail modes) against SQLite: rowids, `bm25()`, `highlight()`, `snippet()` |
 | `test/run-fts5-tokens.sh` | every tokenizer configuration against SQLite's, token for token, over random text and a stemming word list |
-| `test/run-geopoly.sh` | geopoly against SQLite 3.40.1 built with GEOPOLY (`test/build-oracle.sh` builds it from the amalgamation): 2000 random rows of every function compared bit for bit, and a table built by each side read and modified by the other; also regenerates `test/cases-ext` (run by `run-tests.sh` from the committed `test/expected-ext.sexp`) |
+| `test/run-geopoly.sh` | geopoly against SQLite 3.40.1 built with GEOPOLY (`test/build-oracle.sh` builds it from the amalgamation): 2000 random rows of every function compared bit for bit, and a table built by each side read and modified by the other; also regenerates `test/cases-ext` (run by `bin/test` from the committed `test/expected-ext.sexp`) |
 | `test/run-file-identity.sh [FIRST N]` | the whole database file, byte for byte, after every statement of random workloads (rowid, rowid-less and `WITHOUT ROWID` tables, every kind of index, overflow values, REPLACE / IGNORE / UPSERT, rowid-changing UPDATEs, DDL, rollbacks, auto-vacuum FULL and INCREMENTAL, VACUUM, three page sizes) run by SQLite and by this library |
 | `test/run-rtree-fuzz.sh [FIRST N]` | random r-tree workloads (1-5 dimensions, `rtree_i32`, auxiliary columns, page sizes, REPLACE, rowid changes, rollbacks): after every statement the shadow tables must be byte for byte SQLite's |
 | `test/run-rtree.sh` | r-trees modified alternately by SQLite and by us, checked against a plain mirror table and by SQLite's `rtreecheck()`; auto-vacuum root moves on DROP; VACUUM |
@@ -509,7 +523,7 @@ src/
 shell/       bin/sqlp, the sqlite3-compatible shell (system sqlite-pure/shell)
 compat/      cl-sqlite's API (system sqlite-pure/cl-sqlite)
 test/tcl/    the [sqlite3] Tcl command and testfixture for SQLite's TCL suite
-bin/         sqlp launcher and build-sqlp.sh
+bin/         sqlp (the shell), test (the offline suite) and build-sqlp.sh
 test/        see above
 ```
 

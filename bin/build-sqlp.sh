@@ -4,7 +4,7 @@
 here=$(cd "$(dirname "$0")/.." && pwd)
 exe=nil; out="$here/bin/sqlp.core"
 if [ "$1" = "--executable" ]; then exe=t; out="$here/bin/sqlp-bin"; fi
-sbcl --noinform --no-userinit --non-interactive \
+"${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
   --eval '(require :asdf)' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \
   --eval '(let ((*error-output* (make-broadcast-stream)) (*standard-output* (make-broadcast-stream))) (asdf:load-system "sqlite-pure/shell"))' \

@@ -3,7 +3,7 @@
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 dir=${TMPDIR:-/tmp}/sqlite-pure-fts3
-sbcl --noinform --no-userinit --non-interactive \
+"${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
   --eval '(require :asdf)' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \
   --eval '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))' \

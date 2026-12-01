@@ -9,7 +9,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 lib=$("$here/test/build-oracle.sh")
 work=$(mktemp -d "${TMPDIR:-/tmp}/cl-sqlite-compat.XXXXXX")
 run() {  # run SYSTEM OUT: load SYSTEM, run the cases, transcript to OUT
-  LD_LIBRARY_PATH=$lib sbcl --noinform --no-userinit --non-interactive \
+  LD_LIBRARY_PATH=$lib "${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
     --eval '(require :asdf)' --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
     --eval "(push #p\"$here/\" asdf:*central-registry*)" \
     --eval "(let ((*error-output* (make-broadcast-stream))) (handler-bind ((warning #'muffle-warning)) (ql:quickload \"$1\" :silent t)))" \
@@ -26,10 +26,10 @@ else
   echo "cl-sqlite compat: $n cases, transcripts differ (kept in $work)"; status=1; keep=1
 fi
 # cl-sqlite's own tests, against this library
-src=$(sbcl --noinform --no-userinit --non-interactive --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
+src=$("${LISP:-sbcl}" --noinform --no-userinit --non-interactive --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
   --eval '(let ((*standard-output* (make-broadcast-stream))) (ql:quickload "sqlite" :silent t))' \
   --eval '(princ (namestring (asdf:system-source-directory "sqlite")))' 2>/dev/null | tail -1)
-sbcl --noinform --no-userinit --non-interactive \
+"${LISP:-sbcl}" --noinform --no-userinit --non-interactive \
   --eval '(require :asdf)' --eval '(load (merge-pathnames "quicklisp/setup.lisp" (user-homedir-pathname)))' \
   --eval '(let ((*error-output* (make-broadcast-stream))) (ql:quickload (list "fiveam" "bordeaux-threads") :silent t))' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \

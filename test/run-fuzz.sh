@@ -9,7 +9,7 @@ seed=$first
 while [ $seed -lt $((first + count)) ]; do
   dir=$work/$seed
   python3 "$here/test/fuzz.py" gen $seed "$dir"
-  sbcl --noinform --non-interactive \
+  "${LISP:-sbcl}" --noinform --non-interactive \
     --eval '(require :asdf)' \
     --eval "(push #p\"$here/\" asdf:*central-registry*)" \
     --eval '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))' \

@@ -5,7 +5,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 lib=$("$here/test/build-oracle.sh")
 dir=$(mktemp -d "${TMPDIR:-/tmp}/sqlite-pure-threads.XXXXXX")
 status=0
-sbcl --noinform --non-interactive \
+"${LISP:-sbcl}" --noinform --non-interactive \
   --eval '(require :asdf)' \
   --eval "(push #p\"$here/\" asdf:*central-registry*)" \
   --eval '(handler-bind ((warning (function muffle-warning))) (asdf:load-system "sqlite-pure"))' \

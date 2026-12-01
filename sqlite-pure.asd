@@ -64,9 +64,19 @@
   :in-order-to ((test-op (test-op "sqlite-pure/test"))))
 
 (defsystem "sqlite-pure/test"
-  :depends-on ("sqlite-pure")
-  :components ((:module "test" :components ((:file "differential"))))
-  :perform (test-op (o c) (uiop:symbol-call :sqlite-pure.test :run)))
+  :description "The offline suite: the differential SQL cases against SQLite's recorded
+                answers, the Lisp API tests, and bin/sqlp's usage.  The fuzzers and
+                interop suites need sqlite3 and are the test/run-*.sh scripts."
+  :depends-on ("sqlite-pure" "sqlite-pure/shell")
+  :serial t
+  :components ((:module "test" :serial t
+                :components ((:file "differential") (:file "api") (:file "cli-test"))))
+  ;; Each RUN returns NIL on a failure, and test-op ignores what PERFORM returns, so a
+  ;; failure has to be an error here.  All three run before it is signalled.
+  :perform (test-op (o c)
+             (let ((failed (loop for f in '(:run :run-api :run-cli)
+                                 unless (uiop:symbol-call :sqlite-pure.test f) collect f)))
+               (when failed (error "sqlite-pure tests failed: ~{~(~a~)~^, ~}" failed)))))
 
 (defsystem "sqlite-pure/cl-sqlite"
   :description "cl-sqlite's API (the SQLITE package) over sqlite-pure: a drop-in

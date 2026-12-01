@@ -1,0 +1,61 @@
+name: gates
+on: [push, pull_request]
+
+# ONE PLATFORM ON PURPOSE.  sqlite-pure is portable Common Lisp with no FFI; on SBCL
+# it uses sb-posix for file locks, which the runner has.  The suites that compare
+# against a real sqlite3 (test/run-*.sh) build or need that sqlite3 and run for
+# minutes to hours, so they are run by hand; this gate runs the offline suite.
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    # A hang is a failure, not a 6-hour run.
+    timeout-minutes: 15
+    # The Lisp every step and every bin/ command runs on.
+    env:
+      LISP: sbcl
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sqlite-pure
+          submodules: recursive
+
+      # No sibling checkouts: sqlite-pure depends on no other modus-lisp repo.  If one
+      # is ever added to a :depends-on, clone it beside this one here -- the failure
+      # otherwise is "Component X not found", which reads like a broken build.
+
+      - name: Install SBCL
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq sbcl
+
+      # QUICKLISP, for the third-party libraries this repo depends on.  On a developer's
+      # machine ~/.sbclrc has already loaded quicklisp before any gate runs, so these
+      # arrive without anybody asking -- which is exactly why a suite can pass
+      # everywhere except here.  A runner has no such file.
+      #
+      # The list is every non-sibling, non-contrib dependency in the .asd files (iterate,
+      # for the sqlite-pure/cl-sqlite drop-in).  When it goes stale the failure is
+      # "Component X not found", one library at a time.
+      - name: Quicklisp dependencies
+        run: |
+          # RETRIED, because this is the one step that reaches the network and a
+          # transient failure here is indistinguishable from a broken repository.
+          # loom went red on "Connection reset by peer" mid-install and was diagnosed
+          # as having a non-hermetic test suite; it did not, and its suite never ran.
+          # A badge that goes red on somebody else's CDN teaches people to ignore it.
+          for attempt in 1 2 3; do
+            rm -rf ~/quicklisp
+            curl -sSLo /tmp/quicklisp.lisp https://beta.quicklisp.org/quicklisp.lisp || { sleep 5; continue; }
+            $LISP --non-interactive --load /tmp/quicklisp.lisp \
+                 --eval '(quicklisp-quickstart:install :path "~/quicklisp/")' \
+                 --eval '(ql-util:without-prompting (ql:add-to-init-file))' && break
+            echo "quicklisp install attempt $attempt failed; retrying"
+            sleep 10
+          done
+          $LISP --non-interactive --eval '(ql:quickload (list :iterate))'
+      - name: Tests
+        working-directory: sqlite-pure
+        run: bin/test
+
+      # The command a person types, started the way they start it.
+      - name: Command
+        working-directory: sqlite-pure
+        run: bin/sqlp --help
